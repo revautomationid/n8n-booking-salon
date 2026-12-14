@@ -1,0 +1,401 @@
+{
+  "id": "20YVqT1JHsq7Kl9K",
+  "name": "salon-booking-sync",
+  "description": "Syncs Google Calendar to the booking_salon table: events changed or cancelled in the calendar update or delete the database row (every minute + periodic full check).",
+  "active": false,
+  "nodes": [
+    {
+      "id": "90517e01-fa68-4065-b068-04bc131fd0ac",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      }
+    },
+    {
+      "id": "41f1a114-d123-4b98-a80c-ace798ec0552",
+      "name": "Check Booking",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT google_event_id FROM booking_salon WHERE google_event_id IS NOT NULL;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "855fcba1-d6f3-4910-b2b7-b127e7c75271",
+      "name": "Loop",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "id": "f6ad4c32-fe2c-42c2-b8e8-3d161207e03e",
+      "name": "Check in Calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        672,
+        -256
+      ],
+      "parameters": {
+        "operation": "get",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_CALENDAR_ID",
+          "mode": "list",
+          "cachedResultName": "YOUR_CALENDAR_ID"
+        },
+        "eventId": "={{ $json.google_event_id }}",
+        "options": {}
+      },
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "name": "Google Calendar account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "c40cebc7-73f5-4b7c-b3b1-ff2e1a3b5a3b",
+      "name": "Is Cancelled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        896,
+        -288
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c9d1f525-539c-48f0-b181-38612ee00d76",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "cancelled",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "147c49dc-e9eb-43d1-a4c8-98d172af2384",
+      "name": "Delete Data",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        -112
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM booking_salon WHERE google_event_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Loop').item.json.google_event_id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "d176fce1-263c-4a79-a503-a1a0883e0d38",
+      "name": "Update Data",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        96
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE booking_salon SET tanggal = $1::date, waktu = $2::time WHERE google_event_id = $3;",
+        "options": {
+          "queryReplacement": "={{ [ $json.start.dateTime ? $json.start.dateTime.substring(0,10) : $json.start.date, $json.start.dateTime ? $json.start.dateTime.substring(11,19) : '00:00:00', $json.id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "b6326ffe-90d7-4292-a10e-964ceff4ceb4",
+      "name": "Google Calendar Trigger",
+      "type": "n8n-nodes-base.googleCalendarTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        416
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "calendarId": {
+          "__rl": true,
+          "value": "YOUR_CALENDAR_ID",
+          "mode": "list",
+          "cachedResultName": "YOUR_CALENDAR_ID"
+        },
+        "triggerOn": "eventUpdated",
+        "options": {}
+      },
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "id": "5030fee2-3954-466f-a126-afabbd3d4910",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        224,
+        416
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6666dab2-3366-4449-99f0-683abac83060",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "cancelled",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cc348c98-0e3e-45cb-a074-49f84ca471b9",
+      "name": "Delete Data1",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        448,
+        320
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM booking_salon WHERE google_event_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "c6891e74-7967-4114-ab8b-bd4a15c51961",
+      "name": "Update Data1",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        448,
+        512
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE booking_salon SET tanggal = $1::date, waktu = $2::time WHERE google_event_id = $3;",
+        "options": {
+          "queryReplacement": "={{ [ $json.start.dateTime ? $json.start.dateTime.substring(0,10) : $json.start.date, $json.start.dateTime ? $json.start.dateTime.substring(11,19) : '00:00:00', $json.id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Check Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Booking": {
+      "main": [
+        [
+          {
+            "node": "Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Check in Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check in Calendar": {
+      "main": [
+        [
+          {
+            "node": "Is Cancelled?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Cancelled?": {
+      "main": [
+        [
+          {
+            "node": "Delete Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Data": {
+      "main": [
+        [
+          {
+            "node": "Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Data": {
+      "main": [
+        [
+          {
+            "node": "Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar Trigger": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Delete Data1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Data1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "tags": []
+}

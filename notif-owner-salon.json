@@ -1,0 +1,78 @@
+{
+  "id": "yD9BQtmN2w6uzCqF",
+  "name": "notif-owner-salon",
+  "description": "Kirim WhatsApp ke owner salon setiap ada booking baru tersimpan di tabel booking_salon.",
+  "active": false,
+  "nodes": [
+    {
+      "id": "cce23800-4b73-4db7-a6cf-f5452031987d",
+      "name": "New Booking",
+      "type": "n8n-nodes-base.postgresTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "triggerMode": "createTrigger",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "public"
+        },
+        "tableName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "booking_salon"
+        },
+        "firesOn": "INSERT"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "144c9a6c-7135-4cfd-9b4c-37df4c52ccb8",
+      "name": "Notify Owner",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "phoneNumberId": "WHATSAPP_PHONE_NUMBER_ID",
+        "recipientPhoneNumber": "OWNER_WA_NUMBER",
+        "messageType": "text",
+        "textBody": "=📌 Pesanan baru\n• {{ $json.payload.nama_pelanggan }} – {{ $json.payload.layanan }}\n• {{ DateTime.fromISO($json.payload.tanggal).setLocale('id').toFormat('cccc d LLLL yyyy') }}, {{ $json.payload.waktu.slice(0,5) }}\n• Dipesan dari WA: {{ $json.payload.no_hp }}"
+      },
+      "credentials": {
+        "whatsAppApi": {
+          "name": "WhatsApp account 2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "New Booking": {
+      "main": [
+        [
+          {
+            "node": "Notify Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "tags": []
+}
